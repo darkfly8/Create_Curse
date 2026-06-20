@@ -1,0 +1,760 @@
+openapi: 3.0.3
+info:
+  title: Construction Project ERP API
+  description: Django REST API for Construction Project ERP & Inventory Management System (SRS v2.0)
+  version: 1.0.0
+  contact:
+    name: API Support
+
+servers:
+  - url: /api/v1
+    description: API v1
+
+tags:
+  - name: Auth
+  - name: Users
+  - name: Projects
+  - name: Master Data
+  - name: WBS
+  - name: Estimations
+  - name: Execution
+  - name: Requisitions
+  - name: Inventory
+  - name: Procurement
+  - name: Finance
+  - name: Workflows
+  - name: Reports
+  - name: Notifications
+  - name: Sync
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    ProjectIdHeader:
+      name: X-Project-Id
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PageParam:
+      name: page
+      in: query
+      schema:
+        type: integer
+        default: 1
+    PageSizeParam:
+      name: page_size
+      in: query
+      schema:
+        type: integer
+        default: 25
+        maximum: 100
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              type: object
+
+    PaginatedResponse:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+        results:
+          type: array
+          items: {}
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+
+    TokenResponse:
+      type: object
+      properties:
+        access:
+          type: string
+        refresh:
+          type: string
+        user:
+          $ref: '#/components/schemas/UserMe'
+
+    UserMe:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        full_name:
+          type: string
+        is_system_admin:
+          type: boolean
+        project_roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectRole'
+
+    ProjectRole:
+      type: object
+      properties:
+        project_id:
+          type: string
+          format: uuid
+        project_code:
+          type: string
+        role_code:
+          type: string
+
+    Project:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        location:
+          type: string
+        client_name:
+          type: string
+        description:
+          type: string
+        start_date:
+          type: string
+          format: date
+        estimated_completion_date:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [planned, active, on_hold, completed, closed, archived]
+        valuation_method:
+          type: string
+          enum: [weighted_average, fifo, specific_identification]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    ProjectCreate:
+      type: object
+      required: [code, name]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        location:
+          type: string
+        client_name:
+          type: string
+        description:
+          type: string
+        start_date:
+          type: string
+          format: date
+        estimated_completion_date:
+          type: string
+          format: date
+        status:
+          type: string
+          default: planned
+        valuation_method:
+          type: string
+          default: weighted_average
+
+    WbsNode:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        parent_id:
+          type: string
+          format: uuid
+          nullable: true
+        code:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        sequence_no:
+          type: integer
+        level:
+          type: integer
+        status:
+          $ref: '#/components/schemas/RecordStatus'
+        version:
+          type: integer
+        is_leaf:
+          type: boolean
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/WbsNode'
+
+    RecordStatus:
+      type: string
+      enum:
+        - draft
+        - submitted
+        - pending_review
+        - approved
+        - rejected
+        - revised
+        - partially_fulfilled
+        - closed
+        - cancelled
+
+    Estimation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        wbs_node_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        version:
+          type: integer
+        status:
+          $ref: '#/components/schemas/RecordStatus'
+        total_cost:
+          type: number
+          format: double
+        remarks:
+          type: string
+
+    EstimationItem:
+      type: object
+      properties:
+        item_no:
+          type: integer
+        description:
+          type: string
+        unit_id:
+          type: string
+          format: uuid
+        quantity:
+          type: number
+        rate:
+          type: number
+        total_cost:
+          type: number
+        calculation_type:
+          type: string
+          enum: [excavation, formwork, rebar, custom]
+        calculation_inputs:
+          type: object
+
+    MaterialRequisition:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        requisition_no:
+          type: string
+        status:
+          $ref: '#/components/schemas/RecordStatus'
+        priority:
+          type: string
+          enum: [low, normal, high, critical]
+        required_date:
+          type: string
+          format: date
+
+    InventoryBalance:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        material_id:
+          type: string
+          format: uuid
+        store_location_id:
+          type: string
+          format: uuid
+        current_balance:
+          type: number
+        min_stock_level:
+          type: number
+        is_below_minimum:
+          type: boolean
+
+    MaterialIssueCreate:
+      type: object
+      required: [issue_no, store_location_id, items]
+      properties:
+        issue_no:
+          type: string
+        material_requisition_id:
+          type: string
+          format: uuid
+        store_location_id:
+          type: string
+          format: uuid
+        issued_to_user_id:
+          type: string
+          format: uuid
+        wbs_node_id:
+          type: string
+          format: uuid
+        client_tx_uuid:
+          type: string
+          format: uuid
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              material_id:
+                type: string
+                format: uuid
+              quantity:
+                type: number
+              unit_id:
+                type: string
+                format: uuid
+
+    PurchaseOrder:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        po_no:
+          type: string
+        vendor_id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/RecordStatus'
+        total_amount:
+          type: number
+
+    WorkflowAction:
+      type: object
+      properties:
+        comments:
+          type: string
+
+    SyncPushRequest:
+      type: object
+      properties:
+        transactions:
+          type: array
+          items:
+            type: object
+            properties:
+              client_tx_uuid:
+                type: string
+                format: uuid
+              project_id:
+                type: string
+                format: uuid
+              entity_type:
+                type: string
+              operation:
+                type: string
+                enum: [create, update]
+              payload:
+                type: object
+
+security:
+  - bearerAuth: []
+
+paths:
+  /auth/login/:
+    post:
+      tags: [Auth]
+      summary: Login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Tokens issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '401':
+          description: Invalid credentials
+
+  /auth/me/:
+    get:
+      tags: [Auth]
+      summary: Current user profile
+      responses:
+        '200':
+          description: User profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserMe'
+
+  /projects/:
+    get:
+      tags: [Projects]
+      summary: List projects
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+      responses:
+        '200':
+          description: Paginated projects
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PaginatedResponse'
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Project'
+    post:
+      tags: [Projects]
+      summary: Create project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectCreate'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+
+  /projects/{id}/:
+    get:
+      tags: [Projects]
+      summary: Project detail
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Project detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+
+  /projects/{project_id}/wbs/nodes/:
+    get:
+      tags: [WBS]
+      summary: List WBS nodes
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdHeader'
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: parent_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/RecordStatus'
+      responses:
+        '200':
+          description: WBS list
+    post:
+      tags: [WBS]
+      summary: Create WBS node
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdHeader'
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Created
+
+  /projects/{project_id}/wbs/nodes/{id}/submit/:
+    post:
+      tags: [WBS]
+      summary: Submit WBS for approval
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdHeader'
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Submitted
+
+  /projects/{project_id}/estimations/:
+    get:
+      tags: [Estimations]
+      summary: List estimations
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdHeader'
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Estimation list
+    post:
+      tags: [Estimations]
+      summary: Create estimation
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdHeader'
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Created
+
+  /projects/{project_id}/estimations/calculate/:
+    post:
+      tags: [Estimations]
+      summary: Quantity calculation engine
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdHeader'
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Calculation result
+
+  /projects/{project_id}/material-requisitions/generate-from-estimation/:
+    post:
+      tags: [Requisitions]
+      summary: Auto-generate requisitions from approved estimation
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdHeader'
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Requisitions generated
+
+  /projects/{project_id}/inventory/balances/:
+    get:
+      tags: [Inventory]
+      summary: Current stock balances
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdHeader'
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Inventory balances
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PaginatedResponse'
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/InventoryBalance'
+
+  /projects/{project_id}/inventory/issues/:
+    post:
+      tags: [Inventory]
+      summary: Create material issue
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdHeader'
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaterialIssueCreate'
+      responses:
+        '201':
+          description: Issue created
+        '409':
+          description: Stock shortage
+
+  /projects/{project_id}/procurement/purchase-orders/:
+    get:
+      tags: [Procurement]
+      summary: List purchase orders
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdHeader'
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: PO list
+
+  /projects/{project_id}/finance/payments/:
+    post:
+      tags: [Finance]
+      summary: Record payment
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdHeader'
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Payment recorded
+
+  /workflows/pending/:
+    get:
+      tags: [Workflows]
+      summary: My pending approvals
+      responses:
+        '200':
+          description: Pending approval queue
+
+  /workflows/instances/{id}/approve/:
+    post:
+      tags: [Workflows]
+      summary: Approve workflow step
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowAction'
+      responses:
+        '200':
+          description: Approved
+
+  /projects/{project_id}/dashboard/:
+    get:
+      tags: [Reports]
+      summary: Role-based project dashboard
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdHeader'
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Dashboard data
+
+  /sync/push/:
+    post:
+      tags: [Sync]
+      summary: Push offline transaction batch
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SyncPushRequest'
+      responses:
+        '200':
+          description: Sync results
+        '409':
+          description: Sync conflicts
